@@ -9,6 +9,8 @@ export BREWBIN_PATH="/usr/local/bin/brew"
 export BASE_PATH="$(${BREWBIN_PATH} --prefix)"
 
 path=(
+  # first, so wrapper scripts (e.g. argocd re-login) shadow the real binaries
+  ${HOME}/.local/bin
   # remove libtool in case `bundle install` fails on `grpc` with it?
   ${MISE_DATA_DIR:-${HOME}/.local/share/mise}/shims
   $(/bin/ls -d ${BASE_PATH}/opt/*/libexec/gnubin)

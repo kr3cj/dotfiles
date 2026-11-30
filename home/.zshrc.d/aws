@@ -11,7 +11,8 @@ export AWS_ASSUME_ROLE_TTL=1h # 4h for devtoolsSandboxAccountAccessRole
 export MY_PROFILE=${CUSTOM_WORK_DEFAULT_AWS_PROFILE}
 
 export GRANTED_ALIAS_CONFIGURED="true"
-alias assume=". assume"
+# mise's `assume` shim is a binary; source granted's real script
+alias assume='source "$(mise which assume)"'
 
 function map-ec2-id-from-pod() {
   # only requires kube config with correct context and namespace set
@@ -120,4 +121,30 @@ function show-acm-cert-expirations() {
        done | sort | column -tter
     echo
   done
+}
+
+# --- login check, called from the work file; prints nothing unless it signs in ---
+# return 0 if the granted SSO token for ${MY_PROFILE} is valid for at least 40 more minutes
+function _granted_is_active {
+  # awk instead of `aws configure get` (~0.2s faster per shell)
+  local url=$(awk -v p="[profile ${MY_PROFILE}]" '$0 == p {f=1; next} /^\[/ {f=0}
+   f && $1 == "granted_sso_start_url" {print $3; exit}' ~/.aws/config 2> /dev/null)
+  # prints an ISO timestamp, or EXPIRED (which gdate rejects)
+  local expiry=$(granted sso-tokens expiry --url "${url}" 2> /dev/null)
+  [[ -n "${expiry}" ]] || return 1
+  local exp=$(gdate -d "${expiry}" +%s 2> /dev/null)
+  [[ -n "${exp}" ]] && (( $(date +%s) + 2400 < exp ))
+}
+function _auth_aws {
+  _granted_is_active && return 0
+  echo "Authenticating AWS SSO (granted assume)..."
+  # no known way to bypass the browser for SSO with MFA
+  assume "${MY_PROFILE}" && aws sts get-caller-identity > /dev/null
+  # OR assume <profile> --exec -- ./scripts/script_name.sh ...
+  echo "Authenticating aws sts..."
+  kubectl cluster-info
+  if [[ $(/bin/date +%u) -eq 1 ]]; then
+    echo "Regenerate aws config weekly"
+    granted sso populate --prune && granted registry sync
+  fi
 }

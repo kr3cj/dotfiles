@@ -7,7 +7,7 @@ ${IS_MACOS} || return 0
 # export OP_SESSION_TIMEOUT=43200
 
 function _passman_needs_auth() {
-  export OP_SESSION_my="$(head -n1 ~/.pm_session_token)"
+  export OP_SESSION_my="$(head -n1 ~/.pm_session_token 2> /dev/null)"
   op vault list --cache --session ${OP_SESSION_my} &> /dev/null && return 0
   return 1
 }

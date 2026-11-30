@@ -6,15 +6,15 @@ locked = false # will use locked checksum if exists, installs locked version wit
 # Python from binary builds
 disable_hints = ["python_precompiled"]
 # python_compile = false
+# private github: tools get a token from gh's login (shim path: works where PATH lacks mise)
+github.credential_command = '~/.local/share/mise/shims/gh auth token --hostname "${MISE_CREDENTIAL_HOST}"'
 
 [tool_alias]
 # awscli from Aqua is weird, use asdf plugin
-awscli = "asdf:https://github.com/MetricMike/asdf-awscli.git"
 # opencode = "aqua:anomalyco/opencode"
 # ensure that Poetry uses the mise fork just in case longer term users
 # of mise had different plugins installed
 poetry = "asdf:https://github.com/mise-plugins/mise-poetry.git"
-pup = "github:DataDog/pup"
 
 [tools]
 # We use version prefix matches here to ease upgrades.
@@ -24,15 +24,9 @@ pup = "github:DataDog/pup"
 fzf = "latest"
 gh = "latest"
 grpcurl = "1"
-helm = "4"
-helm-docs = "1"
 # hey = "0" # not working https://github.com/mise-plugins/mise-hey
 # hub = "latest" # ?using go because it gets me an aarm64 binary, all other methods get x86_64 (https://github.com/mise-plugins/asdf-hub)
 jq = "1"
-k9s = "0"
-krew = "0"
-kubectl = "1"
-kubent = "0"
 python = "3"
 ripgrep = "latest"
 shellcheck = "0"
@@ -41,9 +35,8 @@ uv = "latest"
 viddy = "1"
 yq = "4"
 
-# work
+# work-only tools go in config.work.toml, which mise loads only when MISE_ENV=work
 # argo = "latest"
-awscli = "2"
 claude = "latest"
 golang = "1"
 golangci-lint = "2"
@@ -53,18 +46,10 @@ golangci-lint = "2"
 # java = "corretto-25"
 # minikube = "1"
 # nodejs = "25"
-pup = "latest"
 # ruby = "4"
 # rust = "latest"
-steampipe = "2"
-terraform = "1"
-terraform-docs = "0"
-terraform-ls = "latest"
-terraform-validator = "3"
-tflint = "0"
-tfsec = "1"
-"github:employer/jiffy" = "latest"
 bun = "latest"
 "github:zenbu-labs/terminal-browser" = "latest"
-argocd = "3.1.16"
 pi = "latest"
+# acli = "latest" # replaced by an MCP server
+node = "latest"

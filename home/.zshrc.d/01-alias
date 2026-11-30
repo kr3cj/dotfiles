@@ -7,7 +7,6 @@ alias grep='grep --color=always'
 alias ducks="du -cshx ./ | sort -h"
 alias cdd="homeshick cd dotfiles"
 alias cdp="homeshick cd dotfiles_private"
-alias assume="source assume"
 [[ "${MYSHELL}" =~ zsh ]] && alias p="source ~/.zshrc" || alias p="source ~/.bash_profile"
 alias dmesg="dmesg --follow --ctime"
 
@@ -127,7 +126,8 @@ function port {
 
 function sudo()
 {
-  if ${IS_ARM}; then
+  # corporate sudo approval exists only on the work laptop
+  if ${IS_WORK_MACHINE:-false}; then
     if session_is_active sudo; then
       echo "Should already be authenticated to sudo..."
     else

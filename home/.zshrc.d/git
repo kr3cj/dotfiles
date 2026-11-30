@@ -3,8 +3,12 @@ if ${IS_MACOS} ; then
   export GIT_SSH="/usr/bin/ssh"
 fi
 
-# gh cli auth
-export GH_TOKEN=${GITHUB_API_TOKEN}
+# gh and git use gh's keyring OAuth login; no token is exported to every process.
+# mise asks gh itself (github.credential_command in mise's config.toml). brew only looks for a
+# brew-installed gh, so give it the token for its own run (private tap formulae)
+function brew {
+  HOMEBREW_GITHUB_API_TOKEN=$(gh auth token 2> /dev/null) command brew "$@"
+}
 
 # shellcheck disable=SC2120
 function gitp {
@@ -84,4 +88,13 @@ function update-all-repos {
     && gitp \
     && cd - || return; \
   done
+}
+
+# --- login check, called from the work file; prints nothing unless it signs in ---
+function _auth_gh {
+  gh auth status > /dev/null 2>&1 && return 0
+  echo "Authenticating gh (GitHub)..."
+  # gh won't store a login while a token env var is set (e.g. inherited); drop it for this shell
+  unset GH_TOKEN GITHUB_TOKEN
+  gh auth login --web --git-protocol https --scopes project
 }
