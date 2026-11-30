@@ -22,12 +22,13 @@ function tfgen-all() {
 export ASDF_HASHICORP_OVERWRITE_ARCH_TERRAFORM=amd64
 
 # --- login check, called from the work file; prints nothing unless it signs in ---
-# usage: _auth_terraform <registry-host>; signs in when its token is missing or expires within 40 min
+# usage: _auth_terraform <registry-host>; signs in when its token is missing or expires within a day
+# (registry tokens can last weeks; a day of margin renews at a fresh terminal, not mid-`terraform plan`)
 function _auth_terraform {
   local host="${1}"
   local exp=$(jq -r --arg h "${host}" '.credentials[$h].token // empty' ~/.terraform.d/credentials.tfrc.json 2> /dev/null |
     jq -R 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .exp' 2> /dev/null)
-  [[ "${exp}" =~ ^[0-9]+$ ]] && (( $(date +%s) + 2400 < exp )) && return 0
+  [[ "${exp}" =~ ^[0-9]+$ ]] && (( $(date +%s) + 86400 < exp )) && return 0
   echo "Authenticating terraform to ${host}..."
   terraform login "${host}"
 }
