@@ -1,4 +1,5 @@
 #!/bin/zsh
+# shellcheck disable=SC1071 # zsh script; shellcheck cannot parse zsh
 LOG2=/var/tmp/workstation_setup_$(date +%Y-%m-%d-%H:%M:%S).log
 (
 # the purpose of this script is to house all initial workstation customizations in linux or macos
@@ -43,7 +44,9 @@ BREWBIN_PATH="/usr/local/bin/brew"
 BASE_PATH="$(${BREWBIN_PATH} --prefix)"
 export PATH="${BASE_PATH}/bin:${PATH}"
 echo -e "\nInstalling brew packages..."
-brew bundle --file ~/.homesick/repos/dotfiles/Brewfile
+# third-party taps must be trusted before brew will load their formulae
+for tap1 in datadog/lapdog; do brew tap ${tap1}; done
+brew trust datadog/lapdog
 
 # install software on macos
 if ${IS_MACOS}; then
@@ -53,11 +56,11 @@ if ${IS_MACOS}; then
     --override-system-vim --custom-system-icons"
   # install main apps into user Applications to avoid admin permission requirements for upgrades
   brew bundle --file ~/.homesick/repos/dotfiles/Brewfile
+  # zsh compinit rejects group-writable completion dirs ("insecure directories")
+  chmod g-w "$(brew --prefix)/share"
   HOMEBREW_CASK_OPTS=""
 
   echo "Configuring new brew packages"
-
-  yes | $(brew --prefix)/opt/fzf/install
 
   # liquidprompt customizations deferred until merges are made for:
   #  bschwedler:feature/kubernetes-context and pull/476
@@ -66,16 +69,8 @@ if ${IS_MACOS}; then
   # input license for intellij, then goland should detect it, then remove intellij?
 
   # install mise tools
-  export PATH="${BASE_PATH}/bin/mise:${LOGNAME}/.local/share/mise/shims:${PATH}"
+  export PATH="${HOME}/.local/share/mise/shims:${PATH}"
   mise install
-
-  # install krew plugins for kubectl
-  kubectl krew index add surajincloud git@github.com:surajincloud/krew-index.git
-  kubectl krew search eks
-  for krew_plugin in get-all surajincloud/kubectl-eks; do
-    kubectl krew install
-  done
-  mise reshim krew
 
   # pip3 install --upgrade distribute
   # pip3 install --upgrade pip
@@ -83,11 +78,15 @@ if ${IS_MACOS}; then
 
   # tmux plugins
   git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
-  # FIX: error connecting to /tmp//tmux-501/default (No such file or directory)
-  tmux source ~/.tmux.conf
+  # tpm needs a running tmux server; a detached session starts one and loads ~/.tmux.conf
+  tmux new-session -d -s bootstrap
   ~/.tmux/plugins/tpm/bin/install_plugins
+  tmux kill-session -t bootstrap
 
-  /usr/bin/read -p "Push enter when sudo is auth'd by corporate software..."
+  # sudo approval by corporate software only exists on an MDM-managed (work) Mac
+  if profiles status -type enrollment 2> /dev/null | grep -q "MDM server:"; then
+    /usr/bin/read -p "Push enter when sudo is auth'd by corporate software..."
+  fi
   sudo -l || return 1
   echo "Remove this stuff that I don't use on macos"
   sudo rm -rf /Applications/{iMovie.app,GarageBand.app,Pages.app,Numbers.app}
@@ -95,7 +94,7 @@ if ${IS_MACOS}; then
   # docker/colima
   mkdir -p "${HOME}/.docker/cli-plugins"
   ln -sfn "$(brew --prefix docker-compose)/bin/docker-compose" "${HOME}/.docker/cli-plugins/docker-compose"
-  ln -sfn "$(brew --prefix docker-buildx)/bin/docker-buildx "${HOME}/.docker/cli-plugins/docker-buildx"
+  ln -sfn "$(brew --prefix docker-buildx)/bin/docker-buildx" "${HOME}/.docker/cli-plugins/docker-buildx"
   ${BASE_PATH}/bin/colima start
 
   # TODO: use openvpn to connect to Mullvad via CLI
@@ -118,7 +117,6 @@ EOF
   for extension1 in \
     DavidAnson.vscode-markdownlint \
     eamodio.gitlens \
-    GitHub.copilot \
     GitHub.vscode-pull-request-github \
     hashicorp.terraform \
     moshfeu.compare-folders \
@@ -135,9 +133,13 @@ EOF
   # TODO: fix for newer versions
   # go get golang.org/x/tools/cmd/godoc
 
-  /usr/bin/read -p "Push enter when sudo is auth'd by corporate software..."
+  # sudo approval by corporate software only exists on an MDM-managed (work) Mac
+  if profiles status -type enrollment 2> /dev/null | grep -q "MDM server:"; then
+    /usr/bin/read -p "Push enter when sudo is auth'd by corporate software..."
+  fi
   sudo -l || return 1
   # install awscli session-manager-plugin
+  [[ -d ~/build/github ]] || mkdir -pv ~/build/github
   (
     cd ~/build
     curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/mac/sessionmanager-bundle.zip" \
@@ -152,8 +154,6 @@ EOF
     # sudo rm /usr/local/bin/session-manager-plugin
   )
 
-  # create folder for repos before checking out private repo
-  [[ -d ~/build/github ]] || mkdir -pv ~/build/github
   cd ~/build/github
   for repo1 in \
    helm/charts \

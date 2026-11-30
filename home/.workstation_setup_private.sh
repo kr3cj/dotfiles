@@ -1,25 +1,24 @@
 #!/bin/zsh
+# shellcheck disable=SC1071 # zsh script; shellcheck cannot parse zsh
 LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
 (
   # the purpose of this script is to house all macos workstation customizations requiring access to dotfiles_private
+  export PATH="${HOME}/.local/share/mise/shims:${PATH}"
   echo "first, check that we are authenticated to password manager."
-  op vault list > /dev/null || ( echo "Not logged into password manager; quitting" && exit 1)
+  op vault list > /dev/null || { echo "Not logged into password manager; quitting"; exit 1; }
 
-  # now we can install any private repos with private ssh key
-  # load personal ssh key if necessary
-  if ! ssh-add -l | grep -q "/.ssh/id_rsa_personal\ ("; then
-    (umask 177
-    op item get id_rsa_personal --field notesPlain --reveal | sed 's/"//g' > ~/.ssh/id_rsa_personal
-    )
-    op item get id_rsa_personal --field Passphrase --reveal | pbcopy
-    ssh-add --apple-use-keychain -k ~/.ssh/id_rsa_personal
-    # ssh-add -t 36000 -k ~/.ssh/id_rsa_personal
-    # rm -f ~/.ssh/id_rsa_personal
-  fi
-  private_repos="git@github.com:kr3cj/dotfiles_private.git"
+  # private repos are cloned over HTTPS with gh's browser login (no SSH keys). Point git at gh for
+  # this first clone; the private .gitconfig linked below has the same helper.
+  # (not `gh auth setup-git`: it writes gh's versioned mise path, which breaks on the next upgrade;
+  # the shim path is stable and works where PATH lacks mise, e.g. inside `brew update`)
+  gh auth status > /dev/null 2>&1 || gh auth login --web --git-protocol https --scopes project
+  git config --global --replace-all credential.https://github.com.helper ''
+  git config --global --add credential.https://github.com.helper '!~/.local/share/mise/shims/gh auth git-credential'
+  private_repos="https://github.com/kr3cj/dotfiles_private.git"
   for private_repo in ${private_repos}; do
     source "${HOME}/.homesick/repos/homeshick/homeshick.sh"
-    if homeshick list | grep -q ${private_repo}; then
+    # match the repo name, so a castle first cloned over SSH also counts as present
+    if homeshick list | grep -q "$(basename ${private_repo} .git)"; then
       # must trim long git URIs to just repo name
       homeshick --batch pull "$(echo "${private_repo/*\//}" | sed -e "s/\.git$//")"
     else
@@ -28,22 +27,40 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
     homeshick --force link
   done
 
+  # just linked above; sets MISE_ENV on a work laptop so mise also installs its work-only tools
+  source ~/.base_homeshick_vars
+  # private mise tools (github: backend) get gh's token via github.credential_command in mise's config
   mise install
   # heptio-authenticator-aws, aws-iam-authenticator, kubesec, minikube, python, ruby, trerraform, terragrunt, vault
 
-  # install helm plugin for Visual Studio Code
-  # manually add mise pat
-  for plugin1 in \
-   lrills/helm-unittest \
-   databus23/helm-diff \
-   aslafy-z/helm-git ; do
-     ~/.local/share/mise/shims/helm plugin install https://github.com/${plugin1}
-  done
+  # kubectl/krew and helm are work-only mise tools, installed just above when MISE_ENV=work
+  if ${IS_WORK_MACHINE:-false}; then
+    # install krew plugins for kubectl
+    krew index add surajincloud git@github.com:surajincloud/krew-index.git
+    krew search eks
+    for krew_plugin in get-all surajincloud/kubectl-eks; do
+      krew install ${krew_plugin}
+    done
+    mise reshim krew
+
+    # install helm plugin for Visual Studio Code
+    # manually add mise pat
+    for plugin1 in \
+     lrills/helm-unittest \
+     databus23/helm-diff \
+     aslafy-z/helm-git ; do
+       ~/.local/share/mise/shims/helm plugin install --verify=false https://github.com/${plugin1}
+    done
+  fi
 
   # load cronjobs, I mean launchd
-  mkdir ~/Library/LaunchAgents
-  launchctl load -w ~/Library/LaunchAgents/workstation_update.plist
-  launchctl load -w ~/Library/LaunchAgents/create_socks_proxy.plist
+  mkdir -p ~/Library/LaunchAgents
+  # modern launchctl: enable (old `load -w`), then bootstrap; bootout first so a re-run reloads cleanly
+  for agent1 in workstation_update create_socks_proxy; do
+    launchctl enable "gui/$(id -u)/${agent1}.plist"
+    launchctl bootout "gui/$(id -u)/${agent1}.plist" 2> /dev/null || true
+    launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/${agent1}.plist
+  done
 
   # mas is a CLI for AppStore installs/updates
   if [[ ${GHA_CI_RUN} != true ]]; then
@@ -83,13 +100,12 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
     # $(brew --prefix docker)/bin/docker login ${CUSTOM_WORK_JFROG_SUBDOMAIN}.jfrog.io
 
     ### general macos customizations ###
-    # first, backup the current defaults
-    defaults read > ~/.macos_defaults_original_$(hostname)_$(/bin/date +%Y-%m-%d).json
-    source "${HOME}/.homesick/repos/homeshick/homeshick.sh"
-    homeshick track dotfiles_private ~/.macos_defaults_original_$(hostname)_$(/bin/date +%Y-%m-%d).json
+    # first, backup the current defaults (local only, never versioned: dumps can hold app tokens)
+    (umask 077; mkdir -p ~/.local/state/macos-defaults && \
+      defaults read > ~/.local/state/macos-defaults/original_$(hostname)_$(/bin/date +%Y-%m-%d).json)
     # FIX: second, load customizations https://github.com/mathiasbynens/dotfiles/blob/master/.macos
     # zsh ~/.macos_sane_defaults
-    # Disable user interface sounds (screnshots, emptying trash)
+    # Disable user interface sounds (screenshots, emptying trash)
     # defaults write com.apple.systemsound "com.apple.sound.uiaudio.enabled" -int 0
     # TODO: add iterm.app to "System Preferences > Security & Privacy > Privacy > Full Disk Access"
     echo "Give Full Disk Access permission to iTerm.app"
@@ -102,17 +118,20 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
     # cd all-repos
   fi
 
-  # import opencode agents from symlinked github.com/wshobson/agents/
-  for agent1 in \
-   cloud-infrastructure/agents/terraform-specialist.md \
-   cloud-infrastructure/agents/kubernetes-architect.md \
-   loud-infrastructure/agents/cloud-architect.md \
-   shell-scripting/agents/bash-pro.md \
-   systems-programming/agents/golang-pro.md \
-   ; do
-    ln -s ~/build/github/agents/plugins/${agent1} \
-     ~/.config/opencode/agent/
-  done
+  # import opencode agents from symlinked github.com/wshobson/agents/ (only if both are installed)
+  if hash opencode 2> /dev/null && [[ -d ~/build/github/agents ]]; then
+    mkdir -p ~/.config/opencode/agent
+    for agent1 in \
+     cloud-infrastructure/agents/terraform-specialist.md \
+     cloud-infrastructure/agents/kubernetes-architect.md \
+     cloud-infrastructure/agents/cloud-architect.md \
+     shell-scripting/agents/bash-pro.md \
+     systems-programming/agents/golang-pro.md \
+     ; do
+      ln -sf ~/build/github/agents/plugins/${agent1} \
+       ~/.config/opencode/agent/
+    done
+  fi
 
   # close out logging
 ) 2>&1 | tee -a ${LOG3}

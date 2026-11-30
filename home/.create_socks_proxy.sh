@@ -2,7 +2,8 @@
 
 # this script checks for and creates a socks proxy connection over ssh
 # it should be called by macos launchd or crontab
- # launchctl load -w ~/Library/LaunchAgents/create_socks_proxy.plist
+ # launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/create_socks_proxy.plist
+ # run now: launchctl kickstart gui/$(id -u)/create_socks_proxy.plist
  # plutil ~/Library/LaunchAgents/create_socks_proxy.plist
 # it should have prerequisite configs in ~/.ssh/config and ssh-agent
 

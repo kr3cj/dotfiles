@@ -1,4 +1,5 @@
 #!/bin/zsh
+# shellcheck disable=SC1071 # zsh script; shellcheck cannot parse zsh
 LOG1=/var/tmp/bootstrap_$(date +%Y-%m-%d-%H:%M:%S).log
 (
 # the purpose of this script is to install my homeshick dotfiles from github
@@ -20,14 +21,13 @@ if [[ $(uname) == "Darwin" ]] ; then
   echo -e "\nInstalling xcode..."
   # use app store instead if xcode isn't updated by softwareupdate?
   # https://apple.stackexchange.com/questions/341706/cant-update-developer-tools-on-mojavehttps://apple.stackexchange.com/questions/341706/cant-update-developer-tools-on-mojave
-  xcode-select --install # TODO: make non-interactive; equivalent of "Xcode Command Line Developer Tools"
   # sudo xcode-select --switch /Library/Developer/CommandLineTools
   # echo -e "\nOpen work software manager, search for Xcode Command Line Developer Tools and click on Install"
-  if ! [[ -d /Library/Developer/CommandLineTools/Library ]]; then
-    echo "You need to run \"xcode-select --install\"! Aborting!"
-    exit 1
+  if ! xcode-select -p > /dev/null 2>&1; then
+    xcode-select --install # opens a GUI installer; wait for it instead of aborting
+    echo "Finish the \"Command Line Developer Tools\" installer window; waiting for it..."
+    until xcode-select -p > /dev/null 2>&1; do sleep 15; done
   fi
-  /usr/bin/read -p "When finished, press enter key to continue"
 elif [[ $(uname) == "Linux" ]] ; then
   if [[ -f /etc/redhat-release ]] ; then
     sudo yum install git -y
@@ -63,7 +63,6 @@ if [[ ${GHA_CI_RUN} != true ]]; then
   grep -q "[a-z]\/bin\/bash" /etc/shells || zsh ~/.workstation_setup.sh
 fi
 # [[ -f ~/.bash_profile ]] && source ~/.bash_profile
-)
 
 # close out logging
 ) 2>&1 | tee -a ${LOG1}

@@ -1,8 +1,7 @@
 # tap "homebrew/bundle"
 # tap "homebrew/cask"
 # tap "homebrew/core"
-tap "aws/tap"
-tap "fwdcloudsec/granted"
+tap "datadog/lapdog"
 
 ### base software (gnu core utilities)
 brew "coreutils"
@@ -18,7 +17,7 @@ brew "gnu-sed"
 brew "gnu-tar"
 brew "gnu-which"
 brew "gnupg"
-brew "gnupg2"
+brew "gnupg"
 brew "gnutls"
 brew "gpatch"
 brew "grep"
@@ -76,8 +75,8 @@ brew "reattach-to-user-namespace"
 # AI tools
 # brew "gemini-cli"
 # brew "sst/tap/opencode"
-brew "atlassian/homebrew-acli"
-brew "databricks/tap/databricks"
+# brew "atlassian/homebrew-acli" # use mise instead
+# brew "databricks/tap/databricks" # use mise instead
 brew "datadog/lapdog/lapdog" # expat + python@3.13
 # brew "ripgrep" # use mise instead
 # copilot cli but https://github.com/github/copilot-cli/issues/19
@@ -95,7 +94,7 @@ brew "gitleaks"
 brew "git-filter-repo"
 brew "go"
 # brew "golang" # use mise instead
-brew "fwdcloudsec/granted/granted" # use mise instead - but cannot find v0.39.0
+# brew "fwdcloudsec/granted/granted" # use mise instead
 brew "jid"
 brew "make"
 # brew "maven"
@@ -149,6 +148,8 @@ cask "raspberry-pi-imager"
 # now install system casks
 cask_args appdir: '/Applications'
 
+# password manager desktop app: must live in /Applications; provides the SSH agent (CLI comes from mise)
+cask "1password"
 # cask "android-file-transfer"
 cask "brave-browser"
 cask "github"
@@ -156,7 +157,7 @@ cask "github"
 cask "spotify"
 cask "visual-studio-code"
 # cask "warp"
-cask "wireshark"
+# cask "wireshark" # needs sudo; install from Self Service
 
 ### App Store installs won't work until authenticated to apple account
 mas "CopyClip", id: 595191960
