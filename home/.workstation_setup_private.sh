@@ -100,9 +100,6 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
     # $(brew --prefix docker)/bin/docker login ${CUSTOM_WORK_JFROG_SUBDOMAIN}.jfrog.io
 
     ### general macos customizations ###
-    # first, backup the current defaults (local only, never versioned: dumps can hold app tokens)
-    (umask 077; mkdir -p ~/.local/state/macos-defaults && \
-      defaults read > ~/.local/state/macos-defaults/original_$(hostname)_$(/bin/date +%Y-%m-%d).json)
     # FIX: second, load customizations https://github.com/mathiasbynens/dotfiles/blob/master/.macos
     # zsh ~/.macos_sane_defaults
     # Disable user interface sounds (screenshots, emptying trash)
