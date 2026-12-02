@@ -137,12 +137,12 @@ function _granted_is_active {
 }
 function _auth_aws {
   _granted_is_active && return 0
-  echo "Authenticating AWS SSO (granted assume)..."
+  _auth_echo "Authenticating AWS SSO (granted assume)..."
   # no known way to bypass the browser for SSO with MFA
   assume "${MY_PROFILE}" && aws sts get-caller-identity > /dev/null
   # OR assume <profile> --exec -- ./scripts/script_name.sh ...
-  echo "Authenticating aws sts..."
-  kubectl cluster-info
+  _auth_echo "Authenticating aws sts..."
+  kubectl cluster-info > /dev/null
   if [[ $(/bin/date +%u) -eq 1 ]]; then
     echo "Regenerate aws config weekly"
     granted sso populate --prune && granted registry sync

@@ -29,6 +29,6 @@ function _auth_terraform {
   local exp=$(jq -r --arg h "${host}" '.credentials[$h].token // empty' ~/.terraform.d/credentials.tfrc.json 2> /dev/null |
     jq -R 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .exp' 2> /dev/null)
   [[ "${exp}" =~ ^[0-9]+$ ]] && (( $(date +%s) + 86400 < exp )) && return 0
-  echo "Authenticating terraform to ${host}..."
+  _auth_echo "Authenticating terraform to ${host}..."
   terraform login "${host}"
 }

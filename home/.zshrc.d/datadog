@@ -4,6 +4,6 @@
 function _auth_pup {
   # `pup auth status` exits 0 even when signed out; check its JSON instead
   pup auth status 2> /dev/null | jq -e '.status == "valid"' > /dev/null && return 0
-  echo "Authenticating pup (Datadog)..."
+  _auth_echo "Authenticating pup (Datadog)..."
   pup auth login "$@"
 }

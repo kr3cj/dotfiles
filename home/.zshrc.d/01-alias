@@ -50,6 +50,10 @@ function bashcurl {
   exec 5>&-
 }
 
+# green status line for login prompts, so they stand out from tool output
+function _auth_echo() {
+  printf '\e[32m%s\e[0m\n' "$*"
+}
 function decode-jwt() {
   echo "See also https://jwtui.cli.rs for a terminal based UI for decoding/encoding JWT..."
   # Decode the JWT token (using base64 and jq)

@@ -11,7 +11,7 @@ export CLAUDE_CODE_NO_FLICKER=1
 # pi: refreshes the access token if expired; non-zero means the refresh token is dead, so sign in now
 function _auth_pi {
   pi auth check --provider anthropic > /dev/null 2>&1 && return 0
-  echo "Authenticating pi (Anthropic)..."
+  _auth_echo "Authenticating pi (Anthropic)..."
   pi auth login anthropic
 }
 # start the day with a fresh ~8h pi access token (refreshes when <7h remain)
@@ -21,6 +21,6 @@ function _auth_pi_refresh {
 # usage: _auth_claude [sso-email]
 function _auth_claude {
   claude auth status 2> /dev/null | jq -e '.loggedIn == true' > /dev/null && return 0
-  echo "Authenticating claude..."
+  _auth_echo "Authenticating claude..."
   claude auth login ${1:+--email "${1}" --sso}
 }

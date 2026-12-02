@@ -93,7 +93,7 @@ function update-all-repos {
 # --- login check, called from the work file; prints nothing unless it signs in ---
 function _auth_gh {
   gh auth status > /dev/null 2>&1 && return 0
-  echo "Authenticating gh (GitHub)..."
+  _auth_echo "Authenticating gh (GitHub)..."
   # gh won't store a login while a token env var is set (e.g. inherited); drop it for this shell
   unset GH_TOKEN GITHUB_TOKEN
   gh auth login --web --git-protocol https --scopes project
