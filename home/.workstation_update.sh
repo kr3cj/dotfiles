@@ -135,9 +135,10 @@ if [[ $(uname) == "Darwin" ]] ; then
 
   echo -e "\nCleaning temporary files and securely delete trash."
   # macOS hides ~/.Trash from apps without Full Disk Access
+  # Apple's own find/rm, like the ls check: Homebrew's GNU find was denied here under launchd
   if /bin/ls ~/.Trash/ > /dev/null 2>&1; then
-    $(brew --prefix findutils)/libexec/gnubin/find ~/.Trash/ -mindepth 1 -type f -exec /bin/rm -vP '{}' \;
-    $(brew --prefix findutils)/libexec/gnubin/find ~/.Trash/ -mindepth 1 -type d -delete
+    /usr/bin/find ~/.Trash/ -mindepth 1 -type f -exec /bin/rm -vP '{}' \;
+    /usr/bin/find ~/.Trash/ -mindepth 1 -type d -empty -delete
   else
     echo "Skipping trash: give Full Disk Access to your terminal app (and /bin/bash for the launchd run)"
     echo "  in System Settings -> Privacy & Security -> Full Disk Access"
@@ -195,7 +196,7 @@ if [[ $(uname) == "Darwin" ]] ; then
     echo -e "\nUpdating pi skill directories that are git checkouts..."
     for dir1 in $(jq -r '.skills[]?' "${pi_settings}"); do
       dir1=${dir1/#\~/${HOME}}
-      git -C "${dir1}" rev-parse --is-inside-work-tree > /dev/null 2>&1 && git -C "${dir1}" pull --ff-only
+      git -C "${dir1}" rev-parse --is-inside-work-tree > /dev/null 2>&1 && git -C "${dir1}" pull --ff-only --quiet
     done
   fi
 
