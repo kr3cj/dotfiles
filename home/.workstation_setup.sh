@@ -55,6 +55,13 @@ if ${IS_MACOS}; then
   brew_options=" --default-names --with-default-names --with-gettext --override-system-vi \
     --override-system-vim --custom-system-icons"
   # install main apps into user Applications to avoid admin permission requirements for upgrades
+  # a browser installed by hand can only be adopted by brew if the terminal has App Management
+  # permission; otherwise its cask fails with "Operation not permitted"
+  if [[ -d "/Applications/Brave Browser.app" ]] && ! brew list --cask brave-browser > /dev/null 2>&1; then
+    echo "Brave is installed outside Homebrew. Grant your terminal App Management first:"
+    echo "  System Settings > Privacy & Security > App Management"
+    /usr/bin/read -p "Press enter once done..."
+  fi
   brew bundle --file ~/.homesick/repos/dotfiles/Brewfile
   # zsh compinit rejects group-writable completion dirs ("insecure directories")
   chmod g-w "$(brew --prefix)/share"
@@ -138,21 +145,7 @@ EOF
     /usr/bin/read -p "Push enter when sudo is auth'd by corporate software..."
   fi
   sudo -l || return 1
-  # install awscli session-manager-plugin
   [[ -d ~/build/github ]] || mkdir -pv ~/build/github
-  (
-    cd ~/build
-    curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/mac/sessionmanager-bundle.zip" \
-     -o "sessionmanager-bundle.zip"
-    unzip sessionmanager-bundle.zip
-    sudo ./sessionmanager-bundle/install -i /usr/local/sessionmanagerplugin \
-     -b /usr/local/bin/session-manager-plugin
-    ./sessionmanager-bundle/install -h
-    rm -rf ./sessionmanager-bundle ./sessionmanager-bundle.zip
-    # to uninstall, run:
-    # sudo rm -rf /usr/local/sessionmanagerplugin
-    # sudo rm /usr/local/bin/session-manager-plugin
-  )
 
   cd ~/build/github
   for repo1 in \
@@ -170,14 +163,21 @@ EOF
 
   ### Rest requires bash v5+ and authenticated password manager cli for private dotfiles ###
   if [[ ${GHA_CI_RUN} != true ]]; then
-    # secret zero
-    echo -e "\nTo continue, you must be authenticated to password manager cli: \
-    op account add --address ${CUSTOM_HOME_PASSWD_MGR_ACCOUNT[1]} --email ${CUSTOM_HOME_PASSWD_MGR_ACCOUNT[2]}
-    eval \$(op signin) \
-    Then start \"~/.workstation_setup_private.sh\"."
-    /usr/bin/read -p "Press any key to continue."
-    # [[ -r ~/.workstation_setup_private.sh ]] && \
-    #   zsh ~/.workstation_setup_private.sh
+    # secret zero: the private setup needs the password manager CLI signed in. Full path, since
+    # this script's parent shell hasn't picked up the mise shims yet.
+    op_cli=~/.local/share/mise/shims/op
+    until ${op_cli} vault list > /dev/null 2>&1; do
+      echo -e "\nSign in to the password manager CLI. Either open the desktop app, sign in, and turn on"
+      echo "  its CLI integration (Settings → Developer → Integrate with CLI), then press enter;"
+      echo "or type s to sign in here instead (a session in another tab won't reach this script)."
+      /usr/bin/read -r "?[enter/s] " answer1
+      if [[ ${answer1} == s ]]; then
+        [[ -n $(${op_cli} account list 2> /dev/null) ]] || ${op_cli} account add
+        eval "$(${op_cli} signin)"
+      fi
+    done
+    zsh ~/.workstation_setup_private.sh
+    echo -e "\nDone. Open a new terminal tab to load the new shell setup."
   else
     echo -e "\nInitial macos System setup completed."
   fi
