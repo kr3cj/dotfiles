@@ -13,19 +13,24 @@ export DOCKER_CONTEXT=colima
 #   fi
 #   $(whence -p docker) ${@}
 # }
-function docker-login () {
-  if ! jq -e '.auths | has("'"${CUSTOM_WORK_DEFAULT_AWS_ACCT}"'.dkr.ecr.'"${AWS_DEFAULT_REGION}"'.amazonaws.com")' \
- ~/.docker/config.json > /dev/null || \
-   [[ -n $(find ~/.docker/ -mindepth 1 -maxdepth 1 -name config.json -mmin +720) ]] ; then
-    _auth_echo "Authenticating docker ECR pushes (${MY_PROFILE}Admin) to ${CUSTOM_WORK_DEFAULT_AWS_ACCT}..."
-    [[ $(pwd) == "${HOME}" ]] && cd ~/build/github/ibex || return 0
-    eval "aws --profile=${MY_PROFILE}Admin ecr get-login-password --region ${AWS_DEFAULT_REGION} | \
-      docker login --username AWS --password-stdin ${CUSTOM_WORK_DEFAULT_AWS_ACCT}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com"
-    # AWS ECR Repository for EKS Add-On images. See Amazon container image registries - Amazon EKS
-    _auth_echo "Authenticating docker ECR pushes (${MY_PROFILE}Admin) to 602401143452 (EKS Add-On images)..."
-    eval "aws --profile=${MY_PROFILE}Admin ecr get-login-password --region ${AWS_DEFAULT_REGION} | \
-      docker login --username AWS --password-stdin 602401143452.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com"
-  fi
+# ECR logins last 12h and live in the keychain (credsStore); check each registry's real token expiry
+function _ecr_token_valid() {
+  local exp=$(printf '%s\n' "https://${1}" | docker-credential-osxkeychain get 2> /dev/null |
+    jq -r '.Secret' 2> /dev/null | base64 -d 2> /dev/null | jq -r '.expiration // empty' 2> /dev/null)
+  [[ "${exp}" =~ ^[0-9]+$ ]] && (( $(date +%s) + 3600 < exp ))
+}
+# usage: _auth_docker [aws-profile]; logs in to each ECR registry whose token is missing or expires
+# within an hour. The default role can pull; for a rare push run `_auth_docker ${MY_PROFILE}Admin`
+# (602401143452 is AWS's public EKS add-on image account)
+function _auth_docker () {
+  local registry1 profile1="${1:-${MY_PROFILE}}"
+  for registry1 in ${CUSTOM_WORK_DEFAULT_AWS_ACCT} 602401143452; do
+    registry1="${registry1}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com"
+    [[ -z "${1}" ]] && _ecr_token_valid "${registry1}" && continue
+    _auth_echo "Authenticating docker to ${registry1} (${profile1})..."
+    aws --profile="${profile1}" ecr get-login-password --region "${AWS_DEFAULT_REGION}" |
+      docker login --username AWS --password-stdin "${registry1}"
+  done
 }
 # docker pull --platform linux/x86_64 path/to/image:tag
 
