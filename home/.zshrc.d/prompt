@@ -3,5 +3,29 @@
 bindkey \^U backward-kill-line
 
 export STARSHIP_CONFIG=~/.config/starship.toml
+
+# prompt warning when a login recorded in ~/.cache/auth-expiry expires within 40 minutes.
+# Pure zsh (no forks), so it adds no prompt latency; starship shows AUTH_WARN ([env_var] block)
+zmodload zsh/datetime
+function _auth_warn_precmd() {
+  local f=~/.cache/auth-expiry line1 name1 exp1 left1 aws1="" ecr1=""
+  AUTH_WARN=""
+  [[ -r ${f} ]] || { unset AUTH_WARN; return; }
+  for line1 in "${(@f)$(<${f})}"; do
+    name1=${line1%% *}; exp1=${line1##* }
+    [[ ${exp1} == <-> ]] || continue
+    left1=$(( (exp1 - EPOCHSECONDS) / 60 ))
+    (( left1 < 40 )) || continue
+    case ${name1} in
+      aws) aws1="⚠ aws ${left1}m" ;;
+      ecr:*) [[ -z ${ecr1} || ${left1} -lt ${ecr1//[^0-9-]/} ]] && ecr1="⚠ ecr ${left1}m" ;;
+    esac
+  done
+  AUTH_WARN="${aws1}${aws1:+${ecr1:+ }}${ecr1}"
+  AUTH_WARN=${AUTH_WARN//-<->m/expired}
+  [[ -n ${AUTH_WARN} ]] && export AUTH_WARN || unset AUTH_WARN
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _auth_warn_precmd
 eval "$(fzf --zsh)"
 eval "$($(mise where starship)/starship init zsh)"

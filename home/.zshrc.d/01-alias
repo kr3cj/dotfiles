@@ -54,6 +54,13 @@ function bashcurl {
 function _auth_echo() {
   printf '\e[32m%s\e[0m\n' "$*"
 }
+# record a login's expiry (epoch seconds) for the prompt warning (precmd in zshrc.d/prompt)
+# usage: _auth_expiry_set <name> <epoch>
+function _auth_expiry_set() {
+  local f=~/.cache/auth-expiry
+  [[ -d ~/.cache ]] || mkdir -p ~/.cache
+  { grep -v "^${1} " "${f}" 2> /dev/null; echo "${1} ${2}"; } > "${f}.new" && mv "${f}.new" "${f}"
+}
 function decode-jwt() {
   echo "See also https://jwtui.cli.rs for a terminal based UI for decoding/encoding JWT..."
   # Decode the JWT token (using base64 and jq)

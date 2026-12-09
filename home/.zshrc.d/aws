@@ -133,6 +133,7 @@ function _granted_is_active {
   local expiry=$(granted sso-tokens expiry --url "${url}" 2> /dev/null)
   [[ -n "${expiry}" ]] || return 1
   local exp=$(gdate -d "${expiry}" +%s 2> /dev/null)
+  [[ -n "${exp}" ]] && _auth_expiry_set aws "${exp}"
   [[ -n "${exp}" ]] && (( $(date +%s) + 2400 < exp ))
 }
 function _auth_aws {
@@ -140,6 +141,7 @@ function _auth_aws {
   _auth_echo "Authenticating AWS SSO (granted assume)..."
   # no known way to bypass the browser for SSO with MFA
   assume "${MY_PROFILE}" && aws sts get-caller-identity > /dev/null
+  _granted_is_active # refresh the recorded expiry for the prompt
   # OR assume <profile> --exec -- ./scripts/script_name.sh ...
   _auth_echo "Authenticating aws sts..."
   kubectl cluster-info > /dev/null

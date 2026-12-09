@@ -55,3 +55,8 @@ threshold = 3
 
 # [sudo]
 # disabled = false
+
+# login about to expire (set by _auth_warn_precmd in zshrc.d/prompt)
+[env_var.AUTH_WARN]
+format = '[$env_value ]($style)'
+style = 'bold yellow'
