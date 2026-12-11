@@ -124,7 +124,10 @@ function show-acm-cert-expirations() {
 }
 
 # --- login check, called from the work file; prints nothing unless it signs in ---
-# return 0 if the granted SSO token for ${MY_PROFILE} is valid for at least 40 more minutes
+# return 0 if the granted SSO token for ${MY_PROFILE} has not expired (60s margin).
+# Don't renew early: AWS caps a new token at the browser's access-portal session end, so a
+# login before expiry returns the same expiry and loops (verified 2026-12-10). The 40-min
+# warning lives in the prompt (_auth_warn_precmd) instead.
 function _granted_is_active {
   # awk instead of `aws configure get` (~0.2s faster per shell)
   local url=$(awk -v p="[profile ${MY_PROFILE}]" '$0 == p {f=1; next} /^\[/ {f=0}
@@ -134,7 +137,7 @@ function _granted_is_active {
   [[ -n "${expiry}" ]] || return 1
   local exp=$(gdate -d "${expiry}" +%s 2> /dev/null)
   [[ -n "${exp}" ]] && _auth_expiry_set aws "${exp}"
-  [[ -n "${exp}" ]] && (( $(date +%s) + 2400 < exp ))
+  [[ -n "${exp}" ]] && (( $(date +%s) + 60 < exp ))
 }
 function _auth_aws {
   _granted_is_active && return 0
