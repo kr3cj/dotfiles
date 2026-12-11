@@ -66,6 +66,7 @@ function k() {
   if [[ ${action} =~ "outdated" ]] || [[ ${action} =~ "node-admin" ]]; then
     kube_config=""
   fi
+  local add_ami=false
   # automatic sorting and displaying of labels for common get commands
   case ${action} in
     *get?events*)
@@ -74,6 +75,9 @@ function k() {
       action="${action} --sort-by=.metadata.creationTimestamp" ;;
     *top*)
       action="${action} --sort-by=memory" ;;
+    *get?nodeclaim*)
+      # karpenter nodes carry their AMI only on the nodeclaim; -o wide shows IMAGEID and DRIFTED
+      action="${action} --sort-by=.metadata.creationTimestamp" ;;
     *get?no*)
       action="${action} --sort-by=.metadata.creationTimestamp \
 --label-columns=\
@@ -81,6 +85,11 @@ node.kubernetes.io/instance-type,\
 failure-domain.beta.kubernetes.io/zone,\
 function,\
 karpenter.sh/capacity-type"
+      # table output only (plain or wide); not -o json/yaml/etc or --watch
+      if ! [[ " ${action} " =~ ' (-w|--watch|--watch-only)[ =]' ]] && \
+         { ! [[ " ${action} " =~ ' (-o|--output)' ]] || [[ " ${action} " =~ ' (-o|--output)[ =]?wide ' ]]; }; then
+        add_ami=true
+      fi
 # DRAIN:\".metadata.labels.${CUSTOM_WORK_DOMAIN_INTERNAL//./\\.}/drainme\""
 # eks.amazonaws.com/nodegroup-image,\
 # ,eks.amazonaws.com/capacityType"
@@ -119,7 +128,26 @@ karpenter.sh/capacity-type"
 
   [[ ${VERBOSE} -ge 1 ]] && \
     echo "Running: \"$(whence -p kubectl) ${kube_config} ${action}\""
-  eval "kubectl ${kube_config} ${action}" #--context admin@${cluster}
+  if ${add_ami}; then
+    # karpenter keeps a node's AMI only on its nodeclaim; managed nodegroups keep it in a node label
+    local amis="$(kubectl ${=kube_config} get nodes,nodeclaims 2>/dev/null -o jsonpath='{range .items[*]}{.kind}{"\t"}{.metadata.name}{"\t"}{.status.nodeName}{"\t"}{.status.imageID}{"\t"}{.metadata.labels.eks\.amazonaws\.com/nodegroup-image}{"\n"}{end}')"
+    eval "kubectl ${kube_config} ${action}" | awk -v amis="${amis}" '
+      BEGIN {
+        n = split(amis, rows, "\n")
+        for (i = 1; i <= n; i++) {
+          split(rows[i], f, "\t")
+          if (f[1] == "Node" && f[5] != "" && !(f[2] in ami)) ami[f[2]] = f[5]
+          if (f[1] == "NodeClaim" && f[3] != "") ami[f[3]] = f[4]
+        }
+      }
+      { line[NR] = $0; name[NR] = $1; if (length($0) > w) w = length($0) }
+      END {
+        for (i = 1; i <= NR; i++)
+          printf "%-*s   %s\n", w, line[i], (i == 1 && name[i] == "NAME") ? "AMI" : ami[name[i]]
+      }'
+  else
+    eval "kubectl ${kube_config} ${action}" #--context admin@${cluster}
+  fi
 }
 
 function h() {
