@@ -133,16 +133,8 @@ if [[ $(uname) == "Darwin" ]] ; then
   # echo -e "\nUpdating password manager." # done via cask
   # /usr/local/bin/op update
 
-  echo -e "\nCleaning temporary files and securely delete trash."
-  # macOS hides ~/.Trash from apps without Full Disk Access
-  # Apple's own find/rm, like the ls check: Homebrew's GNU find was denied here under launchd
-  if /bin/ls ~/.Trash/ > /dev/null 2>&1; then
-    /usr/bin/find ~/.Trash/ -mindepth 1 -type f -exec /bin/rm -vP '{}' \;
-    /usr/bin/find ~/.Trash/ -mindepth 1 -type d -empty -delete
-  else
-    echo "Skipping trash: give Full Disk Access to your terminal app (and /bin/bash for the launchd run)"
-    echo "  in System Settings -> Privacy & Security -> Full Disk Access"
-  fi
+  # trash and Mail downloads aren't touched here: both need Full Disk Access. Finder empties the trash
+  # itself (FXRemoveOldTrashItems, set in .workstation_setup_private.sh), and `rm -P` is a no-op on APFS
 
   # brew cask cleanupb
   brew autoremove
@@ -163,7 +155,8 @@ if [[ $(uname) == "Darwin" ]] ; then
     $(brew --prefix mise)/bin/mise prune --yes
   fi
 
-  if hash pi 2>/dev/null ; then
+  # the shared pi config (dotfiles_private) is work-only: its packages, MCP servers and skills need work access
+  if ${IS_WORK_MACHINE} && hash pi 2>/dev/null ; then
     # pi itself is a mise tool (updated by `mise up` above). Its packages are pinned to exact
     # versions, and `pi update --extensions` never moves a pin, so bump each pin to the newest
     # release first. settings.json is versioned, so every bump shows up as a reviewable diff.
@@ -202,12 +195,14 @@ if [[ $(uname) == "Darwin" ]] ; then
 
   if hash steampipe 2>/dev/null ; then
     echo -e "\nUpdating steampipe plugins..."
+    # `update --all` silently skips plugins that are configured (~/.steampipe/config) but not installed,
+    # and a bare `plugin install` errors "No connections or plugins configured", so name them
+    steampipe plugin install --progress=false $(grep -hoE '^ *plugin *= *"[^"]+"' ~/.steampipe/config/*.spc 2> /dev/null | cut -d'"' -f2 | sort -u)
     steampipe plugin update --all
   fi
 
   /bin/rm -vr ~/.gradle/caches/* 2> /dev/null || echo
-  $(brew --prefix findutils)/libexec/gnubin/find ~/.cache/uv/archive-v0/ -mindepth 1 -maxdepth 1 -type d -mtime +30 -print -exec rm -r '{}' +
-  /bin/rm -vr ~/Library/Containers/com.apple.mail/Data/Library/Mail\ Downloads/* 2> /dev/null || echo
+  [[ -d ~/.cache/uv/archive-v0 ]] && $(brew --prefix findutils)/libexec/gnubin/find ~/.cache/uv/archive-v0/ -mindepth 1 -maxdepth 1 -type d -mtime +30 -print -exec rm -r '{}' +
   if [[ ${GHA_CI_RUN} != true ]]; then
     # /usr/bin/sudo /bin/rm -vr /System/Library/Speech/Voices/* 2> /dev/null || echo
     # /usr/bin/sudo /bin/rm -vr /private/var/tmp/* 2> /dev/null || echo

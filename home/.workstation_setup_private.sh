@@ -51,6 +51,10 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
      aslafy-z/helm-git ; do
        ~/.local/share/mise/shims/helm plugin install --verify=false https://github.com/${plugin1}
     done
+
+    # steampipe plugins named in the private castle's config (linked above); a bare
+    # `plugin install` errors "No connections or plugins configured" when none are installed yet
+    steampipe plugin install --progress=false $(grep -hoE '^ *plugin *= *"[^"]+"' ~/.steampipe/config/*.spc 2> /dev/null | cut -d'"' -f2 | sort -u)
   fi
 
   # load cronjobs, I mean launchd
@@ -104,8 +108,8 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
     # zsh ~/.macos_sane_defaults
     # Disable user interface sounds (screenshots, emptying trash)
     # defaults write com.apple.systemsound "com.apple.sound.uiaudio.enabled" -int 0
-    # TODO: add iterm.app to "System Preferences > Security & Privacy > Privacy > Full Disk Access"
-    echo "Give Full Disk Access permission to iTerm.app"
+    # Finder empties trash items older than 30 days, so no script needs Full Disk Access for it
+    defaults write com.apple.finder FXRemoveOldTrashItems -bool true
   fi
 
   if [[ ${GHA_CI_RUN} != true ]]; then
