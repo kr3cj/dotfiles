@@ -90,12 +90,13 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
 
 
   if [[ ${GHA_CI_RUN} != true ]]; then
-    # iterm2 customizations
-    # Specify the preferences directory
-    # defaults write com.googlecode.iterm2.plist PrefsCustomFolder -string \
-    #  "~/.homesick/repos/dotfiles_private/iterm2/"
-    # Tell iTerm2 to use the custom preferences in the directory
-    # defaults write com.googlecode.iterm2.plist LoadPrefsFromCustomFolder -bool true
+    # iterm2 loads its settings from the private castle and saves changes back automatically (2);
+    # iTerm2 overwrites these if it is running, so run setup from Terminal.app
+    defaults write com.googlecode.iterm2 PrefsCustomFolder -string \
+      "${HOME}/.homesick/repos/dotfiles_private/iterm2"
+    defaults write com.googlecode.iterm2 LoadPrefsFromCustomFolder -bool true
+    defaults write com.googlecode.iterm2 NoSyncNeverRemindPrefsChangesLostForFile -bool true
+    defaults write com.googlecode.iterm2 NoSyncNeverRemindPrefsChangesLostForFile_selection -int 2
 
     # install java; TODO: move to work_setup.sh
     # brew tap homebrew/cask-versions
