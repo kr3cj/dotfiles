@@ -170,7 +170,7 @@ EOF
       echo -e "\nSign in to the password manager CLI. Either open the desktop app, sign in, and turn on"
       echo "  its CLI integration (Settings → Developer → Integrate with CLI), then press enter;"
       echo "or type s to sign in here instead (a session in another tab won't reach this script)."
-      /usr/bin/read -r "?[enter/s] " answer1
+      read -r "?[enter/s] " answer1
       if [[ ${answer1} == s ]]; then
         [[ -n $(${op_cli} account list 2> /dev/null) ]] || ${op_cli} account add
         eval "$(${op_cli} signin)"
