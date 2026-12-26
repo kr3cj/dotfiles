@@ -44,7 +44,6 @@ attempting to unmount ${HOME}/Pictures/share1 by fsid
       symlink .inputrc
       symlink .ssh/config
       symlink .ssh/id_rsa.pub
-      symlink .ssh/ssh-agent-setup
       symlink .vim/puppet.vim
       symlink .vimrc
       symlink .workstation_setup.sh

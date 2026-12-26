@@ -176,6 +176,11 @@ EOF
         eval "$(${op_cli} signin)"
       fi
     done
+    # ~/.ssh/config points every host at this agent socket
+    until [[ -S ~/Library/Group\ Containers/2BUA8C4S2C.com.1password/t/agent.sock ]]; do
+      echo -e "\nIn the password manager app, turn on Settings → Developer → Use the SSH Agent."
+      /usr/bin/read -p "Press enter once done..."
+    done
     zsh ~/.workstation_setup_private.sh
     echo -e "\nDone. Open a new terminal tab to load the new shell setup."
   else
