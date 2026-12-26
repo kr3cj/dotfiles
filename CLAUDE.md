@@ -7,3 +7,5 @@ This repo is **public on the internet**.
 - Refer to such values only through existing `${CUSTOM_*}` environment variables. If no
   variable exists for a value, stop and ask me where to define it.
 - Before you finish, check `git diff` for any of the values above.
+
+Any changes that you make to this repo should survive a reboot and persist on a new laptop via the bootstrap scripts.
