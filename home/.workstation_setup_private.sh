@@ -111,6 +111,9 @@ LOG3=/var/tmp/workstation_setup_private_$(date +%Y-%m-%d-%H:%M:%S).log
     # defaults write com.apple.systemsound "com.apple.sound.uiaudio.enabled" -int 0
     # Finder empties trash items older than 30 days, so no script needs Full Disk Access for it
     defaults write com.apple.finder FXRemoveOldTrashItems -bool true
+    # show hidden files in Finder
+    defaults write com.apple.finder AppleShowAllFiles -bool true
+    killall Finder
   fi
 
   if [[ ${GHA_CI_RUN} != true ]]; then
