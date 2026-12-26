@@ -130,20 +130,28 @@ karpenter.sh/capacity-type"
     echo "Running: \"$(whence -p kubectl) ${kube_config} ${action}\""
   if ${add_ami}; then
     # karpenter keeps a node's AMI only on its nodeclaim; managed nodegroups keep it in a node label
-    local amis="$(kubectl ${=kube_config} get nodes,nodeclaims 2>/dev/null -o jsonpath='{range .items[*]}{.kind}{"\t"}{.metadata.name}{"\t"}{.status.nodeName}{"\t"}{.status.imageID}{"\t"}{.metadata.labels.eks\.amazonaws\.com/nodegroup-image}{"\n"}{end}')"
-    eval "kubectl ${kube_config} ${action}" | awk -v amis="${amis}" '
+    # BR_VERS comes from the node's osImage, e.g. "Bottlerocket OS 1.72.0 (aws-k8s-1.35)"
+    # the AMI column shows only with VERBOSE>=1, as the last column
+    local amis="$(kubectl ${=kube_config} get nodes,nodeclaims 2>/dev/null -o jsonpath='{range .items[*]}{.kind}{"\t"}{.metadata.name}{"\t"}{.status.nodeName}{"\t"}{.status.imageID}{"\t"}{.metadata.labels.eks\.amazonaws\.com/nodegroup-image}{"\t"}{.status.nodeInfo.osImage}{"\n"}{end}')"
+    eval "kubectl ${kube_config} ${action}" | awk -v amis="${amis}" -v verbose="${VERBOSE:-0}" '
       BEGIN {
         n = split(amis, rows, "\n")
         for (i = 1; i <= n; i++) {
           split(rows[i], f, "\t")
           if (f[1] == "Node" && f[5] != "" && !(f[2] in ami)) ami[f[2]] = f[5]
           if (f[1] == "NodeClaim" && f[3] != "") ami[f[3]] = f[4]
+          if (f[1] == "Node" && split(f[6], o, " ") >= 3 && o[1] == "Bottlerocket") ver[f[2]] = o[3]
         }
       }
       { line[NR] = $0; name[NR] = $1; if (length($0) > w) w = length($0) }
       END {
-        for (i = 1; i <= NR; i++)
-          printf "%-*s   %s\n", w, line[i], (i == 1 && name[i] == "NAME") ? "AMI" : ami[name[i]]
+        for (i = 1; i <= NR; i++) {
+          hdr = (i == 1 && name[i] == "NAME")
+          b = hdr ? "BR_VERS" : ver[name[i]]
+          a = hdr ? "AMI" : ami[name[i]]
+          if (verbose + 0 >= 1) printf "%-*s   %-7s   %s\n", w, line[i], b, a
+          else printf "%-*s   %s\n", w, line[i], b
+        }
       }'
   else
     eval "kubectl ${kube_config} ${action}" #--context admin@${cluster}
@@ -266,16 +274,32 @@ function count-k8s-images() {
 }
 
 function get-do-not-disrupt-pods() {
-  echo "NAMESPACE\tNODE\tPOD\tNODE_CREATED"
-  kubectl --context ${1} get po -A \
-   -ojsonpath='{range .items[?(@.metadata.annotations.karpenter\.sh/do-not-disrupt=="true")]}{.metadata.namespace}{"\t"}{.spec.nodeName}{"\t"}{.metadata.name}{"\t"}{.metadata.creationTimestamp}{"\n"}{end}' \
-   | while IFS=$'\t' read -r namespace node pod timestamp; do
-     if [[ -n "$timestamp" ]]; then
-       node_created_full=$(kubectl --context ${1} get node "${node}" --no-headers -o custom-columns=CREATED:.metadata.creationTimestamp 2>/dev/null || echo "unknown")
-       node_created=$(echo "$node_created_full" | cut -d'T' -f1)
-       echo -e "${namespace}\t${node}\t${pod}\t${node_created}"
-     fi
-   done | sort -k2,2 | column -t -s $'\t'
+  # pods first, then nodes: a node that Karpenter adds between the two calls is still found
+  local pods="$(kubectl --context ${1} get po -A \
+   -ojsonpath='{range .items[?(@.metadata.annotations.karpenter\.sh/do-not-disrupt=="true")]}{.metadata.namespace}{"\t"}{.spec.nodeName}{"\t"}{.metadata.name}{"\n"}{end}')"
+  # one call for all nodes and nodeclaims, not one call per pod; AMI and BR_VERS work like in k()
+  local nodes="$(kubectl --context ${1} get nodes,nodeclaims 2>/dev/null -o jsonpath='{range .items[*]}{.kind}{"\t"}{.metadata.name}{"\t"}{.status.nodeName}{"\t"}{.status.imageID}{"\t"}{.metadata.labels.eks\.amazonaws\.com/nodegroup-image}{"\t"}{.status.nodeInfo.osImage}{"\t"}{.metadata.creationTimestamp}{"\n"}{end}')"
+  {
+  echo "NAMESPACE\tNODE\tPOD\tNODE_CREATED\tAMI\tBR_VERS"
+  print -r -- "${pods}" \
+   | awk -F'\t' -v nodes="${nodes}" '
+     BEGIN {
+       n = split(nodes, rows, "\n")
+       for (i = 1; i <= n; i++) {
+         split(rows[i], f, "\t")
+         if (f[1] == "Node") { created[f[2]] = substr(f[7], 1, 10); if (f[5] != "" && !(f[2] in ami)) ami[f[2]] = f[5] }
+         if (f[1] == "NodeClaim" && f[3] != "") ami[f[3]] = f[4]
+         if (f[1] == "Node" && split(f[6], o, " ") >= 3 && o[1] == "Bottlerocket") ver[f[2]] = o[3]
+       }
+     }
+     $3 != "" {
+       if ($2 == "") $2 = "<pending>"  # column -t collapses empty fields
+       c = ($2 in created) ? created[$2] : "unknown"
+       a = ($2 in ami) ? ami[$2] : "-"
+       v = ($2 in ver) ? ver[$2] : "-"
+       print $1 "\t" $2 "\t" $3 "\t" c "\t" a "\t" v
+     }' | sort -k2,2
+  } | column -t -s $'\t'
 }
 
 # function doit () {
